@@ -41,8 +41,9 @@ def fields(obj, path, required, optional=""):
     require(not diff, f"{path}: missing or unexpected fields {sorted(diff)}")
 
 
-def text(value, path):
-    require(isinstance(value, str) and value.strip() and value.isprintable(), f"{path}: expected text")
+def text(value, path, limit=500):
+    require(isinstance(value, str) and 0 < len(value) <= limit and value.strip() == value
+            and value.isprintable(), f"{path}: expected text of 1–{limit} characters")
     return value
 
 
@@ -52,31 +53,32 @@ def key(value, path):
 
 
 def names(values, path):
-    require(isinstance(values, list) and values, f"{path}: expected a nonempty list")
+    require(isinstance(values, list) and 0 < len(values) <= 128, f"{path}: expected 1–128 values")
     for value in values:
         key(value, path)
     require(len(set(values)) == len(values), f"{path}: duplicate entries")
     return set(values)
 
 
-def check_source(source, app):
-    fields(source, f"{app}.source", "official", "repository manifest image")
-    require(source["official"] == app, f"{app}: mismatched official selector")
+def check_source(source, app, official):
+    fields(source, f"{app}.source", "official" if official else "", "repository manifest image")
+    if official:
+        require(source["official"] == app, f"{app}: mismatched official selector")
     require(("repository" in source) != ("image" in source), f"{app}: choose one upstream")
     if "image" in source:
-        image = text(source["image"], app)
+        image = text(source["image"], app, 256)
         require("manifest" not in source and IMAGE.fullmatch(image) and not image.endswith(":latest"),
                 f"{app}: use an explicit image tag or digest")
         return
     url = text(source["repository"], app)
     require(REPO.fullmatch(url), f"{app}: expected a GitHub repository URL")
     if url.startswith("https://github.com/wyw-ai/") or "manifest" in source:
-        path = text(source.get("manifest"), f"{app}.source.manifest")
+        path = text(source.get("manifest"), f"{app}.source.manifest", 256)
         require(re.fullmatch(r"(?:[a-z0-9][a-z0-9_.-]*/)*deployment\.yaml", path),
                 f"{app}: expected a relative deployment.yaml path")
 
 
-def check_item(row, path):
+def check_item(row, path, official):
     require(isinstance(row, dict), f"{path}: expected item")
     app = key(row.get("id"), f"{path}.id")
     kind = text(row.get("kind"), f"{app}.kind")
@@ -92,7 +94,7 @@ def check_item(row, path):
         require(row["group"] in ("loom", "infra"), f"{app}: invalid group")
         if "launch" in row:
             text(row["launch"], f"{app}.launch")
-        check_source(row["source"], app)
+        check_source(row["source"], app, official)
     else:
         names(row[FIELDS[kind]], f"{app}.{FIELDS[kind]}")
     return app
@@ -100,37 +102,41 @@ def check_item(row, path):
 
 def check_members(items):
     """Check every edge. Reusing a sub-suite from different suites is valid."""
-    visited = set()
+    depths = {}
     active = set()
 
     def visit(name):
         require(name not in active, f"{name}: cycle in suite")
-        if name in visited:
-            return
+        if name in depths:
+            return depths[name]
         active.add(name)
         row = items[name]
+        depth = 1
         for member in row.get("members", []):
             require(member in items, f"{name}: unknown member {member}")
             require(set(row["platforms"]) <= set(items[member]["platforms"]),
                     f"{name}: incompatible platform for {member}")
-            visit(member)
+            depth = max(depth, 1 + visit(member))
+            require(depth <= 12, f"{name}: suite nesting exceeds 12 levels")
         active.remove(name)
-        visited.add(name)
+        depths[name] = depth
+        return depth
 
     for name in items:
         visit(name)
 
 
 def validate(raw):
+    require(len(raw) <= 1024 * 1024, "catalog exceeds 1 MiB")
     doc = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
     fields(doc, "catalog", "version id name items")
     require(type(doc["version"]) is int and doc["version"] == 1, "expected catalog v1")
     key(doc["id"], "catalog.id")
-    text(doc["name"], "catalog.name")
-    require(isinstance(doc["items"], list) and doc["items"], "expected nonempty items")
+    text(doc["name"], "catalog.name", 100)
+    require(isinstance(doc["items"], list) and 0 < len(doc["items"]) <= 500, "expected 1–500 items")
     items = {}
     for pos, row in enumerate(doc["items"]):
-        ident = check_item(row, f"items[{pos}]")
+        ident = check_item(row, f"items[{pos}]", doc["id"] == "loom")
         require(ident not in items, f"duplicate item: {ident}")
         items[ident] = row
     check_members(items)

@@ -94,8 +94,24 @@ class CatalogTests(unittest.TestCase):
 
     def test_publisher_checks_allow_other_sources_and_shared_dependencies(self):
         self.doc.update(id="team", name="团队软件源")
+        with self.assertRaisesRegex(ValueError, "official"):
+            check(self.doc)
+        for row in self.doc["items"]:
+            if row["kind"] == "app":
+                del row["source"]["official"]
         self.doc["items"].append(dict(self.items["loom-minimal"], id="desktop", members=["loom-minimal"]))
         self.assertEqual(check(self.doc)["id"], "team")
+
+    def test_bounded_read_and_nesting(self):
+        with self.assertRaisesRegex(ValueError, "1 MiB"):
+            validate(self.raw.ljust(1024 * 1024 + 1))
+        last = "ra"
+        for i in range(12):
+            name = f"group{i}"
+            self.doc["items"].append(dict(self.items["loom-minimal"], id=name, members=[last]))
+            last = name
+        with self.assertRaisesRegex(ValueError, "nesting"):
+            check(self.doc)
 
 
 if __name__ == "__main__":
