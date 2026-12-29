@@ -2,6 +2,8 @@
 
 这个仓库向 DevOps 提供 [catalog.json](catalog.json)。它列出可以选择的应用、工具包和套件。实际能安装哪些内容，取决于所选环境、设备、发行版本和授权。
 
+标准 OI 将 DevOps 作为默认管理入口。第一次使用时，在「应用商店」选择初始化的环境，可以直接预览目标应用。需要 Agent 时选 Remote Agent，也可按需预览 Loom 全家桶。检查计划中的复用、安装和受阻项，已有的健康服务应保留当前版本。参见[首次安装与复用](docs/spec/architecture/install.md#standard-oi)。
+
 在支持应用商店的 DevOps 中，先到「设置 → 软件源管理」检查是否已订阅 Loom 官方。手动添加时使用 `https://github.com/wyw-ai/loom-app-center`。检查要同步的分支或提交，避免重复添加。私有软件源使用 DevOps 已有的 GitHub App 授权。
 
 | 想做什么 | 在应用商店选择 | 确认前看什么 |
