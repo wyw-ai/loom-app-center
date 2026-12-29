@@ -20,14 +20,29 @@ class CatalogTests(unittest.TestCase):
     def test_official_catalog(self):
         self.assertEqual((self.doc["id"], self.doc["name"]), ("loom", "Loom 官方"))
         apps = {key: row["group"] for key, row in self.items.items() if row["kind"] == "app"}
-        loom = "ra ois one devops oic chat memory scene magpie registry diagram"
+        loom = "ra ois devops oic chat registry"
         infra = "postgres redis nginx caddy frps frpc alist"
         self.assertEqual(apps, dict.fromkeys(loom.split(), "loom") | dict.fromkeys(infra.split(), "infra"))
         for key in ("registry", "chat"):
             self.assertTrue(self.items[key]["launch"])
 
+    def test_reviewed_public_upstreams(self):
+        # Require review when adding or redirecting a GitHub source.
+        repos = {key: row["source"]["repository"] for key, row in self.items.items()
+                 if "repository" in row.get("source", {})}
+        self.assertEqual(repos, {
+            "ra": "https://github.com/wyw-ai/loom-remote-agent",
+            "ois": "https://github.com/wyw-ai/loom-oi",
+            "oic": "https://github.com/wyw-ai/loom-oi",
+            "registry": "https://github.com/wyw-ai/loom-oi",
+            "devops": "https://github.com/wyw-ai/loom-devops-use",
+            "chat": "https://github.com/wyw-ai/loom-chat",
+            "frps": "https://github.com/fatedier/frp",
+            "frpc": "https://github.com/fatedier/frp",
+        })
+
     def test_loom_members(self):
-        expected = "postgres redis ois oic registry ra chat memory scene magpie diagram one devops".split()
+        expected = "postgres redis ois oic registry ra chat devops".split()
         self.assertEqual(self.items["loom-full"]["members"], expected)
         self.assertEqual(self.items["loom-collaboration"]["members"], ["loom-minimal", "chat"])
         self.assertEqual(self.items["loom-minimal"]["members"], "postgres redis ois oic ra".split())
@@ -84,6 +99,15 @@ class CatalogTests(unittest.TestCase):
                 self.items["loom-minimal"]["members"] = members
                 with self.assertRaises(ValueError):
                     check(self.doc)
+
+    def test_suites_are_source_local(self):
+        for patch in ({"members": ["other/ra"]}, {"extends": "other/base"}):
+            with self.subTest(patch=patch):
+                doc = copy.deepcopy(self.doc)
+                suite = next(item for item in doc["items"] if item["id"] == "loom-full")
+                suite.update(patch)
+                with self.assertRaises(ValueError):
+                    check(doc)
 
     def test_invalid_tools(self):
         for requires in (["git", "git"], ["install git"], "docker", [None], [], [{"action": "run"}]):
