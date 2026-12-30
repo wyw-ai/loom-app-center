@@ -143,6 +143,29 @@ def validate(raw):
     return doc
 
 
+def registry_recipes(raw):
+    require(len(raw) <= 1024 * 1024, "registry.json exceeds 1 MiB")
+    data = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
+    fields(data, "registry", "version repositories")
+    rows = data["repositories"]
+    require(type(data["version"]) is int and data["version"] == 1 and isinstance(rows, list)
+            and 0 < len(rows) <= 128, "invalid registry catalog")
+    seen, recipes = set(), set()
+    for row in rows:
+        fields(row, "registry source", "repository packages")
+        url = text(row["repository"], "repository")
+        require(REPO.fullmatch(url) and url not in seen, "duplicate or invalid registry repository")
+        seen.add(url)
+        entries = row["packages"]
+        require(isinstance(entries, list) and 0 < len(entries) <= 128, "invalid registry packages")
+        for value in entries:
+            kind, sep, name = text(value, "package").partition("/")
+            require(kind in ("app", "bundle") and sep and KEY.fullmatch(name), "invalid package identity")
+            require((url, value) not in recipes, "duplicate package")
+            recipes.add((url, value))
+    return recipes
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file", nargs="?", type=Path, default=CATALOG)
@@ -150,6 +173,8 @@ def main():
     try:
         raw = args.file.read_bytes()
         doc = validate(raw)
+        if args.file.resolve() == CATALOG.resolve():
+            registry_recipes(CATALOG.with_name("registry.json").read_bytes())
     except (ValueError, OSError, RecursionError) as error:
         parser.error(str(error))
     print(json.dumps(dict(id=doc["id"], items=Counter(row["kind"] for row in doc["items"]),
