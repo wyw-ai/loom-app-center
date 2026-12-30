@@ -4,7 +4,25 @@ import copy
 import json
 import unittest
 
-from check_catalog import CATALOG, validate
+from check_catalog import CATALOG, validate, registry_recipes
+
+
+class RegistryTests(unittest.TestCase):
+    def test_public_build_sources(self):
+        recipes = registry_recipes(CATALOG.with_name("registry.json").read_bytes())
+        oi = "https://github.com/wyw-ai/loom-oi"
+        for item in ("app/filesystem", "app/workspace", "bundle/workspace"):
+            self.assertIn((oi, item), recipes)
+        allowed = {"loom-oi", "loom-chat", "loom-devops-use", "loom-oi-apps"}
+        self.assertEqual({url for url, _ in recipes}, {"https://github.com/wyw-ai/" + r for r in allowed})
+
+    def test_only_declarative_recipes(self):
+        repo = "https://github.com/example/p"
+        row = dict(repository=repo, packages=["app/x"])
+        for bad in (dict(row, argv=["run"]), dict(row, packages=["app/x", "app/x"]),
+                    dict(row, packages=["app/../x"]), dict(row, repository="file:///tmp")):
+            with self.assertRaises(ValueError):
+                registry_recipes(json.dumps(dict(version=1, repositories=[bad])).encode())
 
 
 def check(doc):

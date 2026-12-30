@@ -29,3 +29,7 @@
 ## 派生软件源
 
 第三方仓库请改用自己的软件源 `id` 和 `name`，移除应用的 `source.official` 字段。DevOps 将 `loom` 保留给 `https://github.com/wyw-ai/loom-app-center`，并独立核对订阅地址和站点授权。应用的源码仓库与商店的软件源仓库可以不同。站点需要将第三方应用绑定到当地核准的发布来源。
+
+## registry.json
+
+version 固定为 1。repositories 中每项只包含 repository 和 packages，前者是 GitHub 仓库 HTTPS 地址，后者由 app/包名、bundle/包名组成。同一个仓库中类型与包名组合唯一。该文件不携带构建命令、凭据、环境或版本，不新增应用商店服务条目。
